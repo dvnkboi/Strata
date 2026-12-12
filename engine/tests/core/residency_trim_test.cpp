@@ -17,9 +17,18 @@ int main() {
     // 8 entries: slots 0..5, two not resident; 4 slots stay mapped
     std::vector<int32_t> res = {0, 5, kNotResident, 3, 4, kNotResident, 1, 2};
     std::vector<std::pair<int32_t, int32_t>> ev;
+    std::vector<bool> backed = {false, true, false, true, true, false, false, false};
+    auto has_host_copy = [&](size_t i) { return backed[i]; };
+    CHECK(slots_have_host_backing(res, 3, has_host_copy));
+    CHECK(!slots_have_host_backing(res, 2, has_host_copy));  // a relocated prompt loan would include slot 2
+    backed[1] = false;
+    CHECK(!slots_have_host_backing(res, 4, has_host_copy));  // slot 5 would lose its only copy
+    backed[1] = true;
     CHECK(evict_slots_past(res, 4, ev) == 2);
     CHECK((res == std::vector<int32_t>{0, kNotResident, kNotResident, 3, kNotResident, kNotResident, 1, 2}));
     CHECK(ev.size() == 2 && ev[0] == std::make_pair(1, 5) && ev[1] == std::make_pair(4, 4));
+    CHECK(slots_have_host_backing(res, 3, has_host_copy));
+    CHECK(!slots_have_host_backing(res, 2, has_host_copy));
     // a second shrink appends after what an earlier one listed, in table order
     CHECK(evict_slots_past(res, 2, ev) == 2);
     CHECK(ev.size() == 4 && ev[2] == std::make_pair(3, 3) && ev[3] == std::make_pair(7, 2));

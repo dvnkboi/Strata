@@ -13,6 +13,15 @@
 
 namespace strata::core {
 
+/// Check that overwriting or unmapping a slot range would leave a host copy
+/// of every expert in it. The predicate is indexed by expert, not by slot.
+template <class HasHostCopy>
+bool slots_have_host_backing(const std::vector<int32_t>& res, int64_t first, HasHostCopy has_host_copy) {
+    for (size_t i = 0; i < res.size(); ++i)
+        if (res[i] >= first && !has_host_copy(i)) return false;
+    return true;
+}
+
 /// The same over a layer range: only entries whose expert sits on a layer in `[lo_layer, hi_layer)` (a card's own layers
 /// under a layer split) are checked against `live` (that cache's slots still mapped).  Slot numbers are per-card-local and
 /// overlap across cards, so with a split each cache must trim only its own experts; with one GPU the range covers every

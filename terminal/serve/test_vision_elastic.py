@@ -96,6 +96,12 @@ class Elastic(unittest.TestCase):
         self.svc._vision_idle_down()
         self.assertEqual(self.engine.calls[-1], 1000)       # back to the asked reserve, not to 0
 
+    def test_resident_resize_keeps_the_startup_reserve_while_vision_is_active(self):
+        self.engine.info["resident_vram_reserve_mib"] = 1024
+        self.picture()
+        self.assertEqual(self.svc._vision_idle_down(force=True), "down")
+        self.assertEqual(self.engine.calls, [3072, 1024])
+
     def test_an_engine_that_cannot_shrink_still_gets_its_encoder(self):
         self.engine.elastic = False
         self.picture()

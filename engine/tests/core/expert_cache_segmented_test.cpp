@@ -72,6 +72,10 @@ int main() {
         if (!c.segmented() || c.slots() != kSlots || c.mapped_bytes() < kSlots * kBlob) return fail("open sizes");
         uint8_t* const first = c.device_slot(0);
         if (!fill(c, 0, kSlots, kBlob)) return fail("fill");
+        uint8_t* backup = nullptr;
+        if (cudaMallocHost((void**) &backup, (kSlots - 32) * kBlob) != cudaSuccess) return fail("pin the backup");
+        for (int32_t slot = 32; slot < kSlots; ++slot)
+            std::fill_n(backup + (slot - 32) * kBlob, kBlob, (uint8_t) (slot * 7 + 1));
         const size_t before = free_vram();
         // keep 30 MiB: rounded up to whole 8 MiB segments = 32 MiB = 32 slots
         if (!c.shrink(30ll << 20, err)) return fail("shrink", err);
@@ -84,12 +88,22 @@ int main() {
             return fail("VRAM not given back");
         }
         if (c.device_slot(0) != first || !check(c, 32, kBlob)) return fail("slots kept after the shrink");
+        // A reader can use the released VRAM while the evicted slots remain backed by pinned RAM.
+        void* reader = nullptr;
+        constexpr size_t reader_bytes = 64ull << 20;
+        if (cudaMalloc(&reader, reader_bytes) != cudaSuccess || cudaMemset(reader, 0x5a, reader_bytes) != cudaSuccess ||
+            cudaFree(reader) != cudaSuccess)
+            return fail("temporary reader allocation");
         // grow to 70 MiB: whole segments only, 64 MiB = 64 slots
         if (!c.grow(70ll << 20, err) || c.slots() != 64) return fail("grow part", err);
         if (!c.grow(1ll << 40, err) || c.slots() != kSlots || c.mapped_bytes() < kSlots * kBlob)
             return fail("grow all", err);
         if (c.device_slot(0) != first || !check(c, 32, kBlob)) return fail("slots kept after the grow");
-        if (!fill(c, 32, kSlots, kBlob) || !check(c, kSlots, kBlob)) return fail("the grown slots");
+        for (int32_t slot = 32; slot < kSlots; ++slot)
+            if (!c.fill_slot_queued(slot, backup + (slot - 32) * kBlob, err, kBlob))
+                return fail("queue the backup restore", err);
+        if (!c.sync_queued(err)) return fail("wait for the backup restore", err);
+        if (cudaFreeHost(backup) != cudaSuccess || !check(c, kSlots, kBlob)) return fail("the restored slots");
         if (c.slots_within(0) != 0 || c.slots_within(kBlob * 3 + 5) != 3 || c.bytes_of(5) != 5 * kBlob)
             return fail("slots_within / bytes_of");
         c.close();

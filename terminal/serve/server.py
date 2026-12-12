@@ -5138,9 +5138,11 @@ class Service:
 
     def _engine_reserve(self) -> int | None:
         """The VRAM the engine keeps free for other programs outside an elastic encoder's turn: the last POST /v1/vram
-        reserve, or 0 when none was asked (the cache grows back to its full size; None would leave the reserve the engine
-        started with, a segment or more below the size it had)."""
-        return self.vram_reserve if self.vram_reserve_asked else 0
+        reserve, or the startup reserve reported by the resident elastic cache. Other engines default to 0 so their
+        cache grows back to its full size."""
+        if self.vram_reserve_asked:
+            return self.vram_reserve
+        return (getattr(self.engine, "info", None) or {}).get("resident_vram_reserve_mib", 0)
 
     def _engine_has_vram_command(self) -> bool:
         """Does the running engine know the VRAM command?  The Strata engine says so in its INFO line (vram_elastic=0 or 1, every engine
