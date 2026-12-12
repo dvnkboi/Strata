@@ -17841,8 +17841,6 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-                }
-            }
             relend();
             res_upload();
             cudaMemGetInfo(&free_b, &total_b);
