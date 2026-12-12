@@ -17623,6 +17623,17 @@ int main(int argc, char** argv) {
             if (pf_parts.empty()) return;
             bool any_loan = false;
             for (const PfPart& p : pf_parts) if (p.first >= 0) any_loan = true;
+            if (!any_loan) return;
+            auto fits_all = [&](int64_t c) {
+                for (const PfPart& p : pf_parts) {
+                    if (!p.cache || p.first < 0) continue;
+                    const int64_t live = p.cache->slots();
+                    // #6417: when an elastic grow falls at most one segment short of full_slots(), judge the soft kAutoLendPct
+                    // cap against full_slots() so --prefill auto:32768 does not stick at 16384; the hard floor still protects live.
+                    const int64_t cap_slots =
+                        (p.cache->segmented() && p.cache->segment_bytes() > 0 && p.cache->full_bytes() - p.cache->mapped_bytes() <= p.cache->segment_bytes())
+                            ? p.cache->full_slots()
+                            : live;
 #if defined(STRATA_PREFILL_FUSED) && !defined(STRATA_PREFILL_MMQ)
                     const int64_t k = part_slots(p, c, o.prefill_auto ? pf_fit_tail : -1);
                     const int64_t k_floor = part_slots(p, c);
