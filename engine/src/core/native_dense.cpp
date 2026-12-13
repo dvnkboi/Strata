@@ -194,7 +194,10 @@ bool eligible(const strata::TensorInfo& tensor, bool include_ple_key) {
         ".hc_attn_fn.weight", ".hc_ffn_fn.weight",
         ".indexer.attn_q_b.weight", ".indexer.attn_k.weight", ".indexer.proj.weight",
         ".indexer_compressor_gate.weight", ".indexer_compressor_value.weight",
-        ".engram_kv.weight", ".nextn.eh_proj.weight"};
+        ".engram_kv.weight", ".nextn.eh_proj.weight",
+        // fork (AP Q5_K_M): the MTP head's hyper-connection projections are Q8_1 in agentionai's GGUF and the
+        // pack keeps their rows shape-only; without these the pack walk refuses them.
+        ".nextn.hc_head_down.weight", ".nextn.hc_head_up.weight"};
     for (const char* suffix : suffixes) if (name.ends_with(suffix)) return true;
     return false;
 }
