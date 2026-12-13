@@ -12946,7 +12946,12 @@ int main(int argc, char** argv) {
         bool resident_ok = src.pin_cache_complement(xcache, err, o.resident_pin, stage_pairs, lend_from,
                                                     o.resident_headroom, o.resident_budget, &rank_all);
         if (resident_vram_resize) {
-            if (!resident_ok || !src.complement_pinned() || src.pinned_bytes() != src.resident_bytes() ||
+            // The fork demanded the whole complement page-locked as well; Windows refuses page-locking for this
+            // service on this PC ("page-locking refused, pinned 0.00 GiB"), which would bar the dance on machines
+            // that can otherwise run it (the owner, 2026-12-13: "whatever means necessary").  What correctness
+            // needs is a host copy of every evictable expert - pinned or pageable; the restore's queued copy from
+            // pageable RAM is slower to land but still exact, and the refusal stands when no host copy exists.
+            if (!resident_ok || src.resident_bytes() == 0 ||
                 src.resident_lent_slots() < xcache.slots() - lend_from) {
                 std::fprintf(stderr, "strata generate: cannot back the full elastic cache tail in pinned RAM%s%s\n",
                              err.empty() ? "" : ": ", err.c_str());
